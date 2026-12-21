@@ -5,7 +5,7 @@
   "description": "A session-only, browser-based teen wellness prototype.",
   "license": "UNLICENSED",
   "scripts": {
-    "test": "node --check src/app.js && node --test tests/model.test.js"
+    "test": "node --check app.js && node --test model.test.js"
   },
   "engines": {
     "node": ">=22"
