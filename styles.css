@@ -47,7 +47,7 @@ nav [aria-current],.soft { background: var(--mint); color: var(--green); }
 .intro { margin-bottom: 1.5rem; }
 .intro p,.small,footer { color: var(--muted); font-size: .875rem; }
 .hero {
-  background: var(--mint) url('../assets/hills.svg') right bottom / 49% 100% no-repeat;
+  background: var(--mint) url('hills.svg') right bottom / 49% 100% no-repeat;
   border-radius: 26px;
   padding: 2rem 2.25rem;
 }
