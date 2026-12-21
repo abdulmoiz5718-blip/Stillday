@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#28664f">
+  <meta name="description" content="Explore a teen wellness prototype with mood check-ins, a journal, sleep comparisons and guided breathing.">
+  <meta name="referrer" content="no-referrer">
+  <title>Stillday · Your daily check-in</title>
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="src/styles.css">
+  <script defer src="src/model.js"></script>
+  <script defer src="src/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <button class="brand" data-act="home"><img width="37" height="37" src="assets/mark.svg" alt="">stillday</button>
+      <nav aria-label="Main">
+        <button data-act="home">Home</button>
+        <button data-act="insights">Insights</button>
+        <button data-act="journal">Journal</button>
+      </nav>
+      <button class="outline" data-act="support">♡ Get support</button>
+    </div>
+  </header>
+  <main id="app" tabindex="-1"><noscript>Turn on JavaScript to run this prototype.</noscript></main>
+  <footer>Session only · Refreshing clears your entries. <button data-act="settings">Privacy &amp; demo settings</button></footer>
+  <dialog aria-labelledby="heading" id="dialog"></dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>

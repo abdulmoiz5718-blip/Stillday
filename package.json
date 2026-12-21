@@ -1,0 +1,13 @@
+{
+  "name": "stillday",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A session-only, browser-based teen wellness prototype.",
+  "license": "UNLICENSED",
+  "scripts": {
+    "test": "node --check src/app.js && node --test tests/model.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
