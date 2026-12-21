@@ -2,7 +2,7 @@
 
 **A daily mood check-in and reflection journal for teens.** Stillday is a browser prototype for exploring how mood, anxiety and sleep change together. Open `index.html` to try it. There is no installation, sign-in or API key.
 
-![Illustration of the Stillday sunrise over a hillside cabin](assets/hills.svg)
+![Illustration of the Stillday sunrise over a hillside cabin](hills.svg)
 
 > **Demo only.** Use fictional entries. The demo starts with 13 fictional check-ins and two sample notes. Entries live in the open page and disappear on reload. Nobody monitors this app or receives alerts.
 
@@ -44,17 +44,17 @@ With Node.js 22 or newer and npm installed, run the following from the repositor
 npm test
 ```
 
-The test command checks the UI script's syntax and runs the model tests. GitHub Actions runs the same command on pushes and pull requests. Use the [manual checks](docs/TESTING.md) to verify the interface.
+The test command checks the UI script's syntax and runs the model tests. Run the command from the repository root.
 
 | Path | Responsibility |
 | --- | --- |
 | `index.html` | Entry point, navigation and modal container |
-| `src/app.js` | Screens, events, chart rendering and breathing timer |
-| `src/model.js` | Sample state, input validation, date handling and calculations |
-| `src/styles.css` | Responsive layouts and reduced motion |
-| `assets/` | Original local SVG illustrations |
-| `tests/model.test.js` | Dependency-free tests using Node's built-in test runner |
-| `.github/workflows/test.yml` | Continuous integration |
+| `app.js` | Screens, events, chart rendering and breathing timer |
+| `model.js` | Sample state, input validation, date handling and calculations |
+| `styles.css` | Responsive layouts and reduced motion |
+| `root-level SVG files` | Original local SVG illustrations |
+| `model.test.js` | Dependency-free tests using Node's built-in test runner |
+| `package.json` | Test command |
 
 ## Publish on GitHub
 
@@ -71,7 +71,7 @@ git push -u origin main
 
 Review the staged files before committing. Keep real journal entries, screenshots with personal data and credentials out of the repository.
 
-To publish the demo, open **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/(root)**, and save. The root `.nojekyll` file lets Pages serve the static files directly. Use the URL GitHub displays after deployment. See [GitHub Pages publishing sources](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+To publish the demo, open **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/(root)**, and save. All required app files currently sit at the repository root, matching the references in `index.html`. The `.nojekyll` file lets Pages serve the static files directly. Use the URL GitHub displays after deployment. See [GitHub Pages publishing sources](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
 ## Safety and privacy
 
