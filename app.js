@@ -22,11 +22,21 @@
     noticeTimer = setTimeout(() => { $('notice').textContent = ''; }, 2700);
   }
 
+  function reveal(element) {
+    if (!element.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    element.getAnimations().filter(a => a.id === 'reveal').forEach(a => a.cancel());
+    element.animate([
+      {opacity: 0.4, transform: 'translateY(6px)'},
+      {opacity: 1, transform: 'translateY(0)'}
+    ], {id: 'reveal', duration: 220, easing: 'cubic-bezier(.2,.75,.3,1)'});
+  }
+
   function modal(title, content) {
     clearInterval(timer);
     dialog.innerHTML = `<div class="row"><h2 id="heading">${title}</h2>
       <button class="close" data-act="close" aria-label="Close">×</button></div>${content}`;
     if (!dialog.open) dialog.showModal();
+    else reveal(dialog);
     dialog.scrollTop = 0;
     dialog.querySelector('button').focus();
   }
@@ -34,7 +44,11 @@
   dialog.addEventListener('close', () => {
     if (!dialog.open) {
       clearInterval(timer);
-      dialog.replaceChildren();
+      // Let the native dialog finish its exit transition before removing its contents.
+      const exits = dialog.getAnimations?.() ?? [];
+      Promise.allSettled(exits.map(a => a.finished)).then(() => {
+        if (!dialog.open) dialog.replaceChildren();
+      });
     }
   });
 
@@ -90,10 +104,14 @@
         form.getAll('topic'), form.get('interest'));
       state.logs[key] = row;
       render();
-      if (row.mood <= 2 || row.anxiety >= 4 || row.interest === interests[0]) {
+      if (row.anxiety > 4) {
+        modal('Take a breather?', `<p>Your check-in is saved. You rated anxiety 5/5. Would you like to try a minute of guided breathing?</p>
+          <button class="primary full" data-act="breathe">Try a one-minute breather</button>
+          <button class="soft full" data-act="support">Find support</button>
+          <button class="full" data-act="close">Done for now</button>`);
+      } else if (row.mood <= 2 || row.anxiety === 4 || row.interest === interests[0]) {
         modal('Thanks for checking in', `<p>Your check-in is saved for this session. If today feels hard, you can talk with someone you trust.</p>
           <button class="primary full" data-act="support">Find support</button>
-          <button class="soft full" data-act="breathe">Take a breathing break</button>
           <button class="full" data-act="close">Done for now</button>`);
       } else {
         dialog.close();
@@ -102,45 +120,106 @@
     };
   }
 
+  const chartStep = count => 448 / (count - 1);
+  const chartX = (i, count) => 40 + i * chartStep(count);
+
   function chart(keys, rows) {
-    const x = i => 34 + i * 458 / (period - 1);
-    const y = n => 175 - 37 * (n - 1);
-    const graph = [1,2,3,4,5].map(n =>
-      `<text x="4" y="${y(n)+5}">${n}</text><path d="M28 ${y(n)}h477" stroke="#d9e5de" stroke-dasharray="4 4"/>`).join('');
+    const step = chartStep(keys.length);
+    const x = i => chartX(i, keys.length);
+    const y = n => 170 - 37 * (n - 1);
+    const grid = [1,2,3,4,5].map(n =>
+      `<text x="5" y="${y(n)+5}">${n}</text><path class="gridline" d="M32 ${y(n)}H501"/>`).join('');
+
+    // Use local slopes so the curve stays between adjacent ratings. Break at missing days.
     const series = ['mood', 'anxiety'].map((field, k) => {
-      let path = '', markers = '';
-      rows.forEach((row, i) => {
-        if (!row) return;
-        const a = x(i), b = y(row[field]);
-        if (!rows[i-1]) path += `M${a} ${b}`;
-        else {
-          const mid = (a + x(i-1)) / 2;
-          path += `C${mid} ${y(rows[i-1][field])} ${mid} ${b} ${a} ${b}`;
-        }
-        markers += `<circle cx="${a}" cy="${b}" r="${k ? 4 : 6}" fill="white"/>`;
+      const heights = rows.map(r => r ? y(r[field]) : null);
+      const slopes = heights.map((v, i) => {
+        if (v === null) return 0;
+        const prev = heights[i-1], next = heights[i+1];
+        if (prev == null) return (next ?? v) - v;
+        if (next == null) return v - prev;
+        const a = v - prev, b = next - v;
+        return a * b > 0 ? 2 * a * b / (a + b) : 0;
       });
-      return `<g fill="none" stroke="${k ? '#9071b6' : '#348362'}" stroke-width="3"><path d="${path}" ${k ? 'stroke-dasharray="7 4"' : ''}/>${markers}</g>`;
-    }).join('');
+      let start, path = '', strokes = '', fills = '', dots = '';
+      heights.forEach((v, i) => {
+        if (v === null) return;
+        if (heights[i-1] == null) {
+          start = i;
+          path = `M${x(i)} ${v}`;
+        } else {
+          path += ` C${x(i-1)+step/3} ${heights[i-1]+slopes[i-1]/3} ${x(i)-step/3} ${v-slopes[i]/3} ${x(i)} ${v}`;
+        }
+        if (heights[i+1] == null && i > start) {
+          strokes += path;
+          fills += `${path} L${x(i)} 180 H${x(start)} Z`;
+        }
+        const same = rows[i].mood === rows[i].anxiety;
+        dots += `<circle class="point${same && !k ? ' ring' : ''}" data-point="${i}" cx="${x(i)}" cy="${v}" r="${same ? (k ? 2.2 : 6.5) : 4}"/>`;
+      });
+      return {
+        area: `<linearGradient id="${field}Fill" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="var(--${field})" stop-opacity=".2"/>
+            <stop offset="1" stop-color="var(--${field})" stop-opacity="0"/>
+          </linearGradient><path d="${fills}" fill="url(#${field}Fill)"/>`,
+        line: `<g class="${field}"><path class="trace" d="${strokes}"/>${dots}</g>`
+      };
+    });
     const labels = keys.map((key, i) => {
       const label = period === 7 ? dateLabel(key, {weekday:'short'}) : key.slice(-2);
-      const tick = period === 14 && i % 2 === 1 ? '' : `<text x="${x(i)}" y="204" text-anchor="middle">${label}</text>`;
-      return tick + (rows[i] ? `<rect x="${x(i)-16}" y="12" width="32" height="175" fill="transparent" data-act="day" data-id="${i}"/>` : '');
+      const tick = period === 14 && i % 2 === 1 ? '' : `<text x="${x(i)}" y="207" text-anchor="middle">${label}</text>`;
+      const width = Math.min(step, 62);
+      return tick + (rows[i] ? `<rect x="${x(i)-width/2}" y="6" width="${width}" height="211" fill="transparent" data-act="day" data-id="${i}"/>` : '');
     }).join('');
+    const days = rows.map((r,i) => r ? `<option value="${i}">${dateLabel(keys[i])}</option>` : '').join('');
+    return `<section class="card trends">
+      <div class="row"><h2>Your trends</h2><select aria-label="Chart period" id="period">
+        ${[7,14].map(n => `<option value="${n}" ${period === n ? 'selected' : ''}>Last ${n} days</option>`).join('')}
+      </select></div>
+      ${days ? `<div class="legend"><span class="mood">Mood</span><span class="anxiety">Anxiety</span></div>
+        <svg viewBox="0 0 526 222" role="img" aria-label="Daily mood and anxiety from one to five. Select a date below for values." class="graph">
+          ${grid}${series.map(s => s.area).join('')}
+          <path id="guide" d="M0 10V180"/>
+          ${series.map(s => s.line).join('')}${labels}
+        </svg>
+        <div class="reading"><select id="detail" aria-label="Read daily ratings">${days}</select>
+          <output id="values" for="detail"></output></div>` : '<p class="empty-chart">Your first check-in will appear here.</p>'}
+    </section>`;
+  }
+
+  function connectChart(rows) {
+    const detail = $('detail');
+    if (!detail) return;
+    const graph = main.querySelector('.graph');
+    const points = graph.querySelectorAll('.point');
+    function showDay(index) {
+      const row = rows[index];
+      if (!row) return;
+      detail.value = String(index);
+      const position = chartX(index, rows.length);
+      $('guide').style.transform = `translateX(${position}px)`;
+      points.forEach(point => point.classList.toggle('chosen', +point.dataset.point === index));
+      $('values').innerHTML = `<span class="mood">Mood <b>${row.mood}/5</b></span>
+        <span class="anxiety">Anxiety <b>${row.anxiety}/5</b></span>
+        ${row.sleep === null ? '' : `<span>Sleep <b>${row.sleep}h</b></span>`}`;
+    }
+    detail.onchange = () => showDay(+detail.value);
+    graph.onpointerover = e => {
+      if (e.pointerType === 'mouse' && e.target.dataset.act === 'day') showDay(+e.target.dataset.id);
+    };
+    graph.onclick = e => {
+      if (e.target.dataset.act === 'day') showDay(+e.target.dataset.id);
+    };
+    showDay(+detail.options[detail.options.length - 1].value);
+  }
+
+  function sleepComparison(rows) {
     const insight = compareSleep(rows);
     const message = insight
       ? `Average anxiety was ${insight.shortScore.toFixed(1)}/5 after ${insight.shortCount} shorter nights and ${insight.longScore.toFixed(1)}/5 after ${insight.longCount} longer nights.`
       : 'Log sleep and anxiety on at least four days, with two nights in each group, to see a comparison.';
-    return `<section class="card">
-      <div class="row"><h2>Your trends</h2><select aria-label="Chart period" id="period">
-        ${[7,14].map(n => `<option value="${n}" ${period === n ? 'selected' : ''}>Last ${n} days</option>`).join('')}
-      </select></div>
-      <p class="small legend"><span>━━</span> Mood　 <span>┅┅</span> Anxiety</p>
-      ${rows.some(Boolean) ? `<svg viewBox="0 0 526 216" role="img" aria-label="Daily ratings from one to five. Read individual values in Insights." class="graph">${graph}${series}${labels}</svg>
-        <select id="detail" aria-label="Read daily ratings"><option value="">Select a day for details</option>
-        ${rows.map((r,i) => r ? `<option value="${i}">${dateLabel(keys[i])} · Mood ${r.mood}/5 · Anxiety ${r.anxiety}/5${r.sleep === null ? '' : ' · '+r.sleep+'h sleep'}</option>` : '').join('')}</select>` : '<p>Your first check-in will appear here.</p>'}
-      <aside><h3>A pattern to explore</h3><p>${message}</p>
-      <button class="link" data-act="explain">How this works</button></aside>
-    </section>`;
+    return `<section class="card comparison"><h3>A pattern to explore</h3><p>${message}</p>
+      <button class="link" data-act="explain">How this works</button></section>`;
   }
 
   function home(keys, rows) {
@@ -153,16 +232,12 @@
         <p>${rows.at(-1) ? 'Choose a mood to update today’s entry.' : 'Take a moment for yourself. Every feeling is okay.'}</p>
         ${picker(rows.at(-1)?.mood)}
       </div></section>
-      <div class="grid">${chart(keys, rows)}
-        <div class="stack"><section class="card lavender"><div class="flower" aria-hidden="true">❀</div>
+      <div class="grid home-grid">${chart(keys, rows)}
+        <section class="card lavender"><div class="flower" aria-hidden="true">❀</div>
           <strong class="eyebrow">1 minute</strong><h2>Take a breather</h2>
-          <p>Slow down for six gentle breaths.</p>
+          <p>${rows.at(-1)?.anxiety > 4 ? 'You rated anxiety 5/5. Try a one-minute breathing break if you’d like.' : 'Slow down for six gentle breaths.'}</p>
           <button class="primary" data-act="breathe">Start breathing</button>
         </section>
-        <section class="card"><strong class="eyebrow">Private journal</strong>
-          <h2>What’s on your mind?</h2><p>Make some space for your thoughts.</p>
-          <button class="soft" data-act="new">Write in journal</button>
-        </section></div>
       </div>`;
   }
 
@@ -181,7 +256,15 @@
       ${r.interest ? `<p>Interest · ${esc(r.interest)}</p>` : ''}
       ${r.tags.length ? `<p>${r.tags.map(esc).join(' · ')}</p>` : ''}</article>` : '').reverse().join('');
     return `${heading('Your insights', `Averages for the last ${period} days`)}
-      <div class="stats">${stats}</div><div class="grid">${chart(keys,rows)}
+      <div class="stats">${stats}</div><div class="grid">
+      <div class="stack">
+        ${chart(keys, rows)}
+        ${sleepComparison(rows)}
+        <section class="card journal-prompt"><strong class="eyebrow">Private journal</strong>
+          <h2>What’s on your mind?</h2><p>Make some space for your thoughts.</p>
+          <button class="soft" data-act="new">Write in journal</button>
+        </section>
+      </div>
       <section class="card"><h2>Check-in history</h2>${history || '<p>No entries yet.</p>'}</section></div>`;
   }
 
@@ -279,6 +362,8 @@
     const keys = daysEnding(new Date(), period);
     const rows = keys.map(key => state.logs[key]);
     main.innerHTML = {home, insights, journal}[view](keys, rows);
+    connectChart(rows);
+    document.querySelector('nav').dataset.view = view;
     document.querySelectorAll('nav button').forEach(el => {
       if (el.dataset.act === view) el.setAttribute('aria-current', 'page');
       else el.removeAttribute('aria-current');
@@ -291,8 +376,10 @@
   }
 
   function navigate(page) {
+    const changed = page !== view;
     view = page;
     render();
+    if (changed) reveal(main);
     main.focus({preventScroll:true});
     window.scrollTo(0,0);
   }
@@ -303,7 +390,6 @@
     const {act, id} = button.dataset;
     switch (act) {
       case 'home': case 'insights': case 'journal': navigate(act); break;
-      case 'day': $('detail').value = id; break;
       case 'check': checkForm(+id); break;
       case 'edit': editNote(+id); break;
       case 'new': editNote(); break;
