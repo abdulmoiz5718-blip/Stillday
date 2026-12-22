@@ -1,6 +1,6 @@
 # Stillday
 
-**A daily mood check-in and reflection journal for teens.** Stillday is a browser prototype for exploring how mood, anxiety and sleep change together. Open `index.html` to try it. There is no installation, sign-in or API key.
+**A daily mood check-in and reflection journal for teens.** Stillday is a browser prototype for exploring how mood, anxiety and sleep change together. Open `index.html` to try it. Guest mode requires no setup. On the hosted version you can optionally sign in with Google.
 
 ![Illustration of the Stillday sunrise over a hillside cabin](hills.svg)
 
@@ -25,6 +25,17 @@ For the selected period, the app pairs each anxiety rating with the previous nig
 | At or above the mean | 6 h, 8 h | 3, 1 | 2.0 / 5 |
 
 This comparison describes the entries, including any remaining sample data. It cannot show that sleep caused a change in anxiety. The app does not use AI, infer depression, calculate clinical risk or read the journal for signals.
+
+## Google accounts
+
+The first successful Google sign-in creates a user in Firebase Authentication. Returning users sign in with the same Google account. The greeting uses Google's display name. Only authentication uses Firebase. Check-ins and journal entries remain temporary, including for signed-in users.
+
+To configure a new deployment:
+
+1. In the [Firebase console](https://console.firebase.google.com/), register a web app and enable **Authentication → Sign-in method → Google**.
+2. Under **Authentication → Settings → Authorized domains**, add the hosting domain without a path. For this repository it is `abdulmoiz5718-blip.github.io`. For local development, explicitly add the local hostname you use.
+3. Set `window.stilldayFirebaseConfig` in `firebase-config.js` to the public web configuration object with `apiKey`, `authDomain`, `projectId` and `appId`. Never publish an OAuth client secret, admin key or service account file.
+4. Serve via HTTPS or localhost. Opening the page directly from disk or leaving the configuration empty keeps it in guest mode.
 
 ## Development
 
@@ -75,7 +86,7 @@ To publish the demo, open **Settings → Pages**, choose **Deploy from a branch*
 
 ## Safety and privacy
 
-This is a prototype for demonstrating an interface. It has no backend, wearable integration, clinical questionnaire, automatic crisis detection or emergency response. Treat the hosted site and repository as public. See [Privacy and safety](PRIVACY.md) before demonstrating it to others.
+This is a prototype for demonstrating an interface. It has no wellness data backend, wearable integration, clinical questionnaire, automatic crisis detection or emergency response. Treat the hosted site and repository as public. See [Privacy and safety](PRIVACY.md) before demonstrating it to others.
 
 ## Contributing and licensing
 

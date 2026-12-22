@@ -225,7 +225,9 @@
   function home(keys, rows) {
     const hour = new Date().getHours();
     const greeting = hour < 5 ? 'Hello there' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    return `${heading(greeting, dateLabel(today(), {weekday:'long', month:'long', day:'numeric'}))}
+    const name = window.StilldayAccount?.current?.name;
+    const personal = greeting + '<span dir="auto" id="greeting-name">' + (name ? ', ' + esc(name) : '') + '</span>';
+    return `${heading(personal, dateLabel(today(), {weekday:'long', month:'long', day:'numeric'}))}
       <section class="hero"><div>
         <strong class="eyebrow">Daily check-in</strong>
         <h2>How are you feeling today?</h2>
@@ -350,9 +352,90 @@
     $('confirm').onclick = () => { action(); dialog.close(); render(); };
   }
 
+  function accountDialog() {
+    const account = window.StilldayAccount;
+    if (account.current) {
+      modal('Your account', `<div class="who"><strong id="profile-name" dir="auto"></strong>
+        <p class="small">Signed in with Google</p></div>
+        <p>Signing out clears this tab’s check-ins and journal entries. Your account will still be available next time.</p>
+        <button id="signout" class="primary full">Sign out and clear entries</button>
+        <p id="account-status" role="status"></p>`);
+      $('profile-name').textContent = account.current.name || 'Google account';
+      $('signout').onclick = async event => {
+        const button = event.currentTarget;
+        const status = $('account-status');
+        button.disabled = true;
+        try {
+          const connection = await account.ready();
+          await connection.signOut();
+        } catch {
+          button.disabled = false;
+          status.textContent = 'Couldn’t sign out. Please try again.';
+        }
+      };
+      return;
+    }
+
+    modal('Sign in to Stillday', `<p>Use your Google name for a personal greeting. Your first sign-in creates a Stillday account.</p>
+      <button id="google" class="google-login full" disabled>
+        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65Z"/>
+          <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.76 24c0-1.6.28-3.14.77-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.92 7.52 2.56 10.78Z"/>
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6C30.01 37.64 27.23 38.5 24 38.5c-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/>
+        </svg>
+        Continue with Google
+      </button>
+      <p class="small" role="status" id="account-status">Preparing Google sign-in…</p>
+      <button class="full" data-act="close">Continue as guest</button>
+      <p class="small">Google and Firebase handle your account, including your name and email. Your journal and check-ins stay in this tab and clear on refresh.</p>`);
+    const button = $('google');
+    const status = $('account-status');
+    // Prepare the SDK before the click so the browser can open the Google popup directly.
+    account.ready().then(connection => {
+      if (!button.isConnected) return;
+      status.textContent = '';
+      button.disabled = false;
+      button.onclick = async () => {
+        button.disabled = true;
+        status.textContent = 'Finish signing in with Google…';
+        try {
+          await connection.signIn();
+        } catch (error) {
+          button.disabled = false;
+          status.textContent = account.message(error);
+        }
+      };
+    }).catch(error => {
+      status.textContent = account.message(error);
+      button.disabled = false;
+      button.textContent = 'Retry connection';
+      button.onclick = accountDialog;
+    });
+  }
+
+  function showProfile(profile) {
+    const button = $('account');
+    const name = profile?.name;
+    button.textContent = profile ? (name ? Array.from(name)[0].toLocaleUpperCase() : 'Account') : 'Sign in';
+    button.setAttribute('aria-label', profile ? 'Your account' : 'Sign in');
+    button.title = profile ? 'Your account' : 'Sign in';
+    button.classList.toggle('avatar', Boolean(name));
+    if ($('account-status') && dialog.open) dialog.close();
+    if (!profile) {
+      state = initial(new Date(), false);
+      if (dialog.open) dialog.close();
+      navigate('home');
+      flash('Signed out. This session’s entries were cleared.');
+    } else if (view === 'home') {
+      const greeting = $('greeting-name');
+      if (greeting) greeting.textContent = name ? `, ${name}` : '';
+    }
+  }
+
   function settings() {
     modal('Privacy & demo settings', `<p>Use fictional information. The app keeps entries in page memory and resets on reload. Anyone who can see this tab can read them.</p>
-      <p>There are no accounts, sensors or analytics. Insights use simple arithmetic. This prototype cannot diagnose mental health conditions or contact anyone for you.</p>
+      <p>Optional Google sign-in uses Firebase for your profile. Entries stay in this tab. There are no sensors or analytics. Insights use simple arithmetic. This prototype cannot diagnose mental health conditions or contact anyone for you.</p>
       <button class="primary full" data-act="remove">Remove sample data</button>
       <button class="soft full" data-act="restore">Restore demo</button>
       <button class="danger full" data-act="clear">Clear all session data</button>`);
@@ -396,6 +479,7 @@
       case 'close': dialog.close(); break;
       case 'support': support(); break;
       case 'breathe': breathe(); break;
+      case 'account': accountDialog(); break;
       case 'settings': settings(); break;
       case 'explain':
         modal('How this works', `<p>Only days with both sleep and anxiety ratings count. Shorter nights fall below your average sleep in the selected period. Longer nights include nights at or above that average.</p>
@@ -408,4 +492,8 @@
     }
   });
   render();
+  if (window.StilldayAccount?.enabled && location.protocol !== 'file:') {
+    $('account').hidden = false;
+    window.StilldayAccount.subscribe(showProfile);
+  }
 })();

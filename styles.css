@@ -282,3 +282,37 @@ input[type=range] { padding: 0; }
 @media(prefers-reduced-motion: reduce) {
   *,*::after,*::before,dialog::backdrop { transition: none !important; animation: none !important; }
 }
+
+/* Optional Google account */
+.account-actions { display: flex; align-items: center; gap: .55rem; }
+#account { border-radius: 99px; white-space: nowrap; }
+#account.avatar { width: 42px; height: 42px; padding: 0; font-size: 1rem; }
+#account[hidden],#account-status:empty { display: none; }
+.who { margin-top: 1.1rem; background: var(--mint); padding: 1rem; border-radius: 14px; overflow-wrap: anywhere; }
+.who p { margin-top: .15rem; }
+.intro > div { min-width: 0; }
+#greeting-name { overflow-wrap: anywhere; }
+.google-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 44px;
+  border: 1px solid #747775;
+  background: #fff;
+  border-radius: 22px;
+  color: #1f1f1f;
+  font: 500 14px/20px Roboto, Arial, sans-serif;
+  letter-spacing: .25px;
+}
+.google-login:hover { background: #f5f8ff; }
+.google-login:disabled,#signout:disabled { opacity: .65; cursor: wait; }
+@media (min-width: 641px) and (max-width: 785px), (max-width: 435px) {
+  .account-actions:has(#account:not([hidden])) .outline { width: 42px; height: 42px; padding: 0; font-size: 1.25rem; }
+  .account-actions:has(#account:not([hidden])) .outline span { display: none; }
+}
+@media(max-width: 365px) {
+  .account-actions { gap: .3rem; }
+  #account { padding-inline: .75rem; }
+  .bar:has(#account:not([hidden])) .brand { font-size: 1.35rem; gap: .35rem; }
+}

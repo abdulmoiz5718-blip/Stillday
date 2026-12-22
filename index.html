@@ -10,6 +10,8 @@
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="styles.css">
   <script defer src="model.js"></script>
+  <script defer src="firebase-config.js"></script>
+  <script defer src="account.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -21,7 +23,10 @@
         <button data-act="insights">Insights</button>
         <button data-act="journal">Journal</button>
       </nav>
-      <button class="outline" data-act="support">♡ Get support</button>
+      <div class="account-actions">
+        <button class="outline" data-act="support" aria-label="Get support">♡ <span>Get support</span></button>
+        <button id="account" class="primary" data-act="account" hidden>Sign in</button>
+      </div>
     </div>
   </header>
   <main id="app" tabindex="-1"><noscript>Turn on JavaScript to run this prototype.</noscript></main>
