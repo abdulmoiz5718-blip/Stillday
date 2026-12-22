@@ -2,10 +2,10 @@
   "name": "stillday",
   "version": "0.1.0",
   "private": true,
-  "description": "A session-only, browser-based teen wellness prototype.",
+  "description": "Stillday with Google sign-in and encrypted Firestore storage",
   "license": "UNLICENSED",
   "scripts": {
-    "test": "node --check app.js && node --test model.test.js"
+    "test": "node --check account.js && node --check app.js && node --check vault.js && node --test model.test.js vault.test.js"
   },
   "engines": {
     "node": ">=22"

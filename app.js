@@ -1,7 +1,7 @@
 (function app() {
   'use strict';
 
-  const {moods, initial, daysEnding, checkin, withoutSamples, average, compareSleep, escape: esc} = Stillday;
+  const {moods, initial, daysEnding, checkin, average, compareSleep, escape: esc} = Stillday;
   const $ = id => document.getElementById(id);
   const dialog = $('dialog');
   const main = $('app');
@@ -11,7 +11,7 @@
   const palette = ['#efa69c', '#efbf89', '#f4d46d', '#b2d690', '#74c5a7'];
   const topics = ['School', 'Friends', 'Family', 'Sleep', 'Health', 'Future', 'Other'];
   const interests = ['Less than usual', 'About the same', 'More than usual'];
-  let state = initial(new Date());
+  let state = initial(new Date(), false);
   let view = 'home';
   let period = 7;
   let timer, noticeTimer;
@@ -76,8 +76,7 @@
 
   function checkForm(n) {
     const key = today();
-    const saved = state.logs[key];
-    const row = saved?.sample ? null : saved;
+    const row = state.logs[key];
     modal('Let’s check in', `<form id="checkin" autocomplete="off">
       <fieldset><legend>How are you feeling?</legend>${picker(n, true)}</fieldset>
       <label for="anxiety">Anxiety · <output id="rating">${row?.anxiety ?? 3}</output>/5</label>
@@ -92,7 +91,7 @@
       <select name="interest" id="interest"><option value="">Prefer to skip</option>
         ${interests.map(t => `<option ${row?.interest === t ? 'selected' : ''}>${t}</option>`).join('')}
       </select>
-      <p class="small">Use fictional entries. This demo is unmonitored and resets on reload.</p>
+      <p class="small">Your check-in is encrypted before saving. No one monitors your entries.</p>
       <button class="primary full">${row ? 'Update' : 'Save'} check-in</button>
     </form>`);
     $('anxiety').oninput = e => { $('rating').textContent = e.target.value; };
@@ -102,21 +101,23 @@
       const sleep = form.get('sleep');
       const row = checkin(+form.get('mood'), +form.get('anxiety'), sleep === '' ? null : +sleep,
         form.getAll('topic'), form.get('interest'));
-      state.logs[key] = row;
-      render();
-      if (row.anxiety > 4) {
-        modal('Take a breather?', `<p>Your check-in is saved. You rated anxiety 5/5. Would you like to try a minute of guided breathing?</p>
-          <button class="primary full" data-act="breathe">Try a one-minute breather</button>
-          <button class="soft full" data-act="support">Find support</button>
-          <button class="full" data-act="close">Done for now</button>`);
-      } else if (row.mood <= 2 || row.anxiety === 4 || row.interest === interests[0]) {
-        modal('Thanks for checking in', `<p>Your check-in is saved for this session. If today feels hard, you can talk with someone you trust.</p>
-          <button class="primary full" data-act="support">Find support</button>
-          <button class="full" data-act="close">Done for now</button>`);
-      } else {
-        dialog.close();
-        flash('Check-in saved for this session.');
-      }
+      commit(session => session.save({...row, day:key, type:'log', time:Date.now()}), saved => {
+        state.logs[key] = saved;
+        render();
+        if (row.anxiety > 4) {
+          modal('Take a breather?', `<p>Your check-in is saved. You rated anxiety 5/5. Would you like to try a minute of guided breathing?</p>
+            <button class="primary full" data-act="breathe">Try a one-minute breather</button>
+            <button class="soft full" data-act="support">Find support</button>
+            <button class="full" data-act="close">Done for now</button>`);
+        } else if (row.mood <= 2 || row.anxiety === 4 || row.interest === interests[0]) {
+          modal('Thanks for checking in', `<p>Your check-in is saved. If today feels hard, you can talk with someone you trust.</p>
+            <button class="primary full" data-act="support">Find support</button>
+            <button class="full" data-act="close">Done for now</button>`);
+        } else {
+          dialog.close();
+          flash('Check-in saved.');
+        }
+      });
     };
   }
 
@@ -244,19 +245,21 @@
   }
 
   function heading(title, caption) {
-    const examples = Object.values(state.logs).some(r => r.sample) || state.notes.some(r => r.sample);
     return `<div class="row intro"><div><h1>${title}</h1><p>${caption}</p></div>
-      <button class="outline" data-act="settings">${examples ? 'Sample data' : 'Session only'}</button></div>`;
+      <button class="outline" data-act="settings">Encrypted</button></div>`;
   }
 
   function insights(keys, rows) {
     const stats = [['Mood','mood','/5'],['Anxiety','anxiety','/5'],['Sleep','sleep','h']].map(([label,field,unit]) =>
       `<div class="card">${label}<h2>${average(rows,field)?.toFixed(1) ?? '—'} ${unit}</h2></div>`).join('');
-    const history = rows.map((r,i) => r ? `<article>
-      <div class="row"><strong>${dateLabel(keys[i])}${r.sample ? ' · Sample' : ''}</strong>${moods[r.mood-1]}</div>
+    const history = Object.keys(state.logs).sort().reverse().map(day => {
+      const r = state.logs[day];
+      return `<article>
+      <div class="row"><strong>${dateLabel(day,{year:'numeric', month:'short', day:'numeric'})}</strong>${moods[r.mood-1]}</div>
       <p class="small">Mood ${r.mood}/5 · Anxiety ${r.anxiety}/5${r.sleep === null ? '' : ' · '+r.sleep+'h sleep'}</p>
       ${r.interest ? `<p>Interest · ${esc(r.interest)}</p>` : ''}
-      ${r.tags.length ? `<p>${r.tags.map(esc).join(' · ')}</p>` : ''}</article>` : '').reverse().join('');
+      ${r.tags.length ? `<p>${r.tags.map(esc).join(' · ')}</p>` : ''}</article>`;
+    }).join('');
     return `${heading('Your insights', `Averages for the last ${period} days`)}
       <div class="stats">${stats}</div><div class="grid">
       <div class="stack">
@@ -267,15 +270,15 @@
           <button class="soft" data-act="new">Write in journal</button>
         </section>
       </div>
-      <section class="card"><h2>Check-in history</h2>${history || '<p>No entries yet.</p>'}</section></div>`;
+      <section class="card"><h2>Check-in history</h2><p class="small">All time · ${state.breaths.length} one-minute breathers completed</p>${history || '<p>No entries yet.</p>'}</section></div>`;
   }
 
   function journal() {
     const notes = state.notes.map((note,i) => `<article class="card">
-      <div class="row"><span class="small">${dateLabel(note.day)}${note.sample ? ' · Sample' : ''}</span>
+      <div class="row"><span class="small">${dateLabel(note.day)}</span>
       <button class="link" data-act="edit" data-id="${i}">Edit</button></div>
       <h2>${esc(note.title)}</h2><p class="writing">${esc(note.body)}</p></article>`).join('');
-    return `${heading('Your journal','Entries disappear when this page reloads.')}
+    return `${heading('Your journal','Your entries are encrypted before they’re saved.')}
       <section class="card prompt"><strong class="eyebrow">Today’s prompt</strong>
       <h2>What do you wish someone understood about your day?</h2>
       <button data-act="new" class="primary">Write a new entry</button></section>
@@ -284,25 +287,36 @@
 
   function editNote(index = -1) {
     const old = state.notes[index];
-    modal(old ? 'Edit entry' : 'New entry', `<form id="entry" autocomplete="off">
+    modal(old ? 'Edit entry' : 'New entry', `<form id="entry" autocomplete="off" spellcheck="false">
       <label for="title">Title (optional)</label><input id="title" maxlength="90" value="${esc(old?.title ?? '')}">
       <label for="body">Your thoughts</label><textarea id="body" rows="7" maxlength="5000" required>${esc(old?.body ?? '')}</textarea>
-      <p class="small">Practice with fictional text. This journal has no backup or monitoring.</p>
+      <p class="small">Only save what you’re comfortable keeping. No one monitors this journal.</p>
       <button class="primary full">Save entry</button>
       ${old ? '<button type="button" class="danger full" id="delete">Delete entry</button>' : ''}</form>`);
     $('entry').onsubmit = e => {
       e.preventDefault();
       const body = $('body').value.trim();
       if (!body) { $('body').setCustomValidity('Write something first.'); $('body').reportValidity(); return; }
-      const note = {title:$('title').value.trim() || 'A moment to reflect', body, day:today(), sample:false};
-      if (old) state.notes.splice(index, 1);
-      state.notes.unshift(note);
-      dialog.close();
-      navigate('journal');
-      flash('Journal entry saved.');
+      const note = {type:'note', id:old?.id, title:$('title').value.trim() || 'A moment to reflect',
+        body, day:old?.day || today(), time:Date.now()};
+      commit(session => session.save(note), saved => {
+        if (old) state.notes.splice(index, 1);
+        state.notes.unshift(saved);
+        dialog.close();
+        navigate('journal');
+        flash('Journal entry saved.');
+      });
     };
     $('body').oninput = () => $('body').setCustomValidity('');
-    if (old) $('delete').onclick = () => confirmAction('Delete entry?', 'Delete entry', () => state.notes.splice(index, 1));
+    if (old) $('delete').onclick = () => {
+      if (!window.confirm('Delete this entry from your account on all devices? This cannot be undone.')) return;
+      commit(session => session.remove(old.id), () => {
+        state.notes.splice(index, 1);
+        dialog.close();
+        render();
+        flash('Entry deleted.');
+      });
+    };
   }
 
   function breathe() {
@@ -321,7 +335,16 @@
         if (!left) {
           clearInterval(timer);
           $('phase').textContent = 'All done';
-          $('begin').textContent = 'Again';
+          const record = {type:'breath', seconds:60, time:Date.now(), day:today()};
+          const saveBreath = () => commit(session => session.save(record), saved => {
+            state.breaths.push(saved);
+            $('begin').textContent = 'Again';
+            $('begin').onclick = breathe;
+            if (view === 'insights') render();
+          });
+          $('begin').textContent = 'Retry save';
+          $('begin').onclick = saveBreath;
+          saveBreath();
           return;
         }
         const inhale = elapsed % 10 < 4;
@@ -343,40 +366,43 @@
       <p>If difficult feelings continue or affect daily life, speak to a qualified mental health professional or doctor.</p>
       <aside class="urgent"><h3>Need immediate help?</h3>
       <p>If you might hurt yourself or are in immediate danger, tell a trusted adult now. Contact local emergency services or go to the nearest emergency department. Stay with someone safe.</p></aside>
-      <p>No one monitors this demo or receives alerts.</p><button class="primary full" data-act="close">Done</button>`);
+      <p>No one monitors Stillday or receives alerts.</p><button class="primary full" data-act="close">Done</button>`);
   }
 
-  function confirmAction(title, label, action) {
-    modal(title, `<p>This action can’t be undone in this session.</p>
-      <button class="danger full" id="confirm">${label}</button><button class="full" data-act="close">Cancel</button>`);
-    $('confirm').onclick = () => { action(); dialog.close(); render(); };
+  const account = window.StilldayAccount;
+  let connection, vault, generation = 0, saving = false;
+  const nav = document.querySelector('nav');
+  const footer = document.querySelector('footer');
+  const status = $('sync');
+  const gate = content => {
+    main.innerHTML = '<section class="gate"><div class="gate-content">' + content + '</div></section>';
+  };
+
+  function lock() {
+    generation++;
+    vault = null;
+    state = initial(new Date(), false);
+    state.breaths = [];
+    saving = false;
+    period = 7;
+    view = 'home';
+    clearInterval(timer);
+    clearTimeout(noticeTimer);
+    $('notice').textContent = '';
+    if (dialog.open) dialog.close();
+    dialog.replaceChildren();
+    main.replaceChildren();
+    nav.hidden = footer.hidden = $('account').hidden = true;
+    document.querySelector('.brand').disabled = true;
+    status.textContent = 'Encrypted in your browser';
+    status.classList.remove('error');
   }
 
-  function accountDialog() {
-    const account = window.StilldayAccount;
-    if (account.current) {
-      modal('Your account', `<div class="who"><strong id="profile-name" dir="auto"></strong>
-        <p class="small">Signed in with Google</p></div>
-        <p>Signing out clears this tab’s check-ins and journal entries. Your account will still be available next time.</p>
-        <button id="signout" class="primary full">Sign out and clear entries</button>
-        <p id="account-status" role="status"></p>`);
-      $('profile-name').textContent = account.current.name || 'Google account';
-      $('signout').onclick = async event => {
-        const button = event.currentTarget;
-        const status = $('account-status');
-        button.disabled = true;
-        try {
-          const connection = await account.ready();
-          await connection.signOut();
-        } catch {
-          button.disabled = false;
-          status.textContent = 'Couldn’t sign out. Please try again.';
-        }
-      };
-      return;
-    }
-
-    modal('Sign in to Stillday', `<p>Use your Google name for a personal greeting. Your first sign-in creates a Stillday account.</p>
+  function login(error) {
+    lock();
+    gate(`<strong class="eyebrow">Your daily check-in</strong>
+      <h1>Welcome to Stillday</h1>
+      <p>Track your mood, reflect in your journal and see how your days change.</p>
       <button id="google" class="google-login full" disabled>
         <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
           <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
@@ -386,62 +412,211 @@
         </svg>
         Continue with Google
       </button>
-      <p class="small" role="status" id="account-status">Preparing Google sign-in…</p>
-      <button class="full" data-act="close">Continue as guest</button>
-      <p class="small">Google and Firebase handle your account, including your name and email. Your journal and check-ins stay in this tab and clear on refresh.</p>`);
+      <p id="account-status" role="status"></p>
+      <p class="small">Sign in to continue. Google and Firebase handle your name and email. Your first sign-in creates an account.</p>
+      <p class="small">A separate passphrase protects your check-ins, journal, completed breathers and chart preference before they’re saved to Firebase.</p>`);
     const button = $('google');
-    const status = $('account-status');
-    // Prepare the SDK before the click so the browser can open the Google popup directly.
-    account.ready().then(connection => {
-      if (!button.isConnected) return;
-      status.textContent = '';
-      button.disabled = false;
-      button.onclick = async () => {
-        button.disabled = true;
-        status.textContent = 'Finish signing in with Google…';
-        try {
-          await connection.signIn();
-        } catch (error) {
-          button.disabled = false;
-          status.textContent = account.message(error);
-        }
-      };
-    }).catch(error => {
-      status.textContent = account.message(error);
-      button.disabled = false;
+    const message = $('account-status');
+    button.disabled = false;
+    if (error) {
+      message.textContent = account.message(error);
       button.textContent = 'Retry connection';
-      button.onclick = accountDialog;
-    });
+      button.onclick = start;
+      return;
+    }
+    button.onclick = async () => {
+      button.disabled = true;
+      message.textContent = 'Finish signing in with Google…';
+      try { await connection.signIn(); }
+      catch (err) {
+        button.disabled = false;
+        message.textContent = account.message(err);
+      }
+    };
   }
 
-  function showProfile(profile) {
-    const button = $('account');
-    const name = profile?.name;
-    button.textContent = profile ? (name ? Array.from(name)[0].toLocaleUpperCase() : 'Account') : 'Sign in';
-    button.setAttribute('aria-label', profile ? 'Your account' : 'Sign in');
-    button.title = profile ? 'Your account' : 'Sign in';
-    button.classList.toggle('avatar', Boolean(name));
-    if ($('account-status') && dialog.open) dialog.close();
-    if (!profile) {
-      state = initial(new Date(), false);
-      if (dialog.open) dialog.close();
-      navigate('home');
-      flash('Signed out. This session’s entries were cleared.');
-    } else if (view === 'home') {
-      const greeting = $('greeting-name');
-      if (greeting) greeting.textContent = name ? `, ${name}` : '';
+  async function start() {
+    lock();
+    gate('<h1>Stillday</h1><p role="status">Checking your sign-in…</p>');
+    try {
+      account.subscribe(showProfile);
+      connection = await account.ready();
+      // The auth observer supplies the initial user, including a signed-out session.
+    } catch (error) { login(error); }
+  }
+
+  async function signOut() {
+    lock();
+    gate('<h1>Signing out…</h1>');
+    try { await connection.signOut(); }
+    catch {
+      gate('<h1>Your entries are locked</h1><p>Sign-out failed. Try again.</p><button class="primary full" data-act="logout">Sign out</button>');
     }
   }
 
-  function settings() {
-    modal('Privacy & demo settings', `<p>Use fictional information. The app keeps entries in page memory and resets on reload. Anyone who can see this tab can read them.</p>
-      <p>Optional Google sign-in uses Firebase for your profile. Entries stay in this tab. There are no sensors or analytics. Insights use simple arithmetic. This prototype cannot diagnose mental health conditions or contact anyone for you.</p>
-      <button class="primary full" data-act="remove">Remove sample data</button>
-      <button class="soft full" data-act="restore">Restore demo</button>
-      <button class="danger full" data-act="clear">Clear all session data</button>`);
+  function describe(err) {
+    switch (err?.code) {
+      case 'vault/weak': return 'Use at least 15 characters, excluding spaces at the ends.';
+      case 'vault/locked': return 'Couldn’t unlock your data. Check your account and passphrase.';
+      case 'vault/created': return 'Your vault already exists. Refresh and enter the original passphrase.';
+      case 'vault/conflict': return 'This entry changed elsewhere. Copy your changes, refresh and unlock again.';
+      case 'vault/format': case 'vault/size': return 'This record has an unsupported format or size.';
+      case 'permission-denied': case 'unauthenticated': case 'vault/session': return 'Access denied. Sign in again with the correct Google account.';
+      default: return 'Couldn’t reach your encrypted data. Check your connection and try again.';
+    }
   }
 
+  async function showProfile(profile) {
+    if (!profile) { login(); return; }
+    lock();
+    const ticket = generation;
+    gate('<h1>Opening Stillday</h1><p role="status">Looking for your encrypted records…</p><button class="link" data-act="logout">Sign out</button>');
+    connection = await account.ready();
+    const active = () => ticket === generation && connection.active(profile.uid);
+    if (!active()) return;
+    let setup;
+    try {
+      setup = await StilldayVault.connect(connection.app, profile.uid, active);
+    } catch (error) {
+      if (active()) gate(`<h1>Stillday is locked</h1><p role="alert">${describe(error)}</p>
+        <button class="primary full" data-act="retry">Try again</button>
+        <button class="link full" data-act="logout">Sign out</button>`);
+      return;
+    }
+    if (!active()) return;
+    const fresh = setup.fresh;
+    gate(`<strong class="eyebrow">${esc(profile.name || 'Google account')}</strong>
+      <h1>${fresh ? 'Create a passphrase' : 'Unlock your entries'}</h1>
+      <p>${fresh ? 'Use several unrelated words, at least 15 characters. Choose something different from your Google password.' :
+        'Use the Stillday passphrase you created for this Google account.'}</p>
+      <form id="unlock">
+        <label for="secret">Stillday passphrase</label>
+        <input type="password" required id="secret" autocomplete="${fresh ? 'new-password' : 'current-password'}" maxlength="512">
+        ${fresh ? `<label for="repeat">Confirm passphrase</label>
+          <input type="password" required id="repeat" autocomplete="new-password" maxlength="512">
+          <p class="small"><b>Save it somewhere safe.</b> You’ll need it after refreshing or switching devices. If you lose it, nobody can recover your entries.</p>` : ''}
+        <p class="error" role="alert" id="unlock-error"></p>
+        <button class="primary full" type="submit" id="open-vault">${fresh ? 'Create encrypted storage' : 'Unlock'}</button>
+      </form>
+      <button class="link full" data-act="logout">Sign out</button>`);
+    $('unlock').onsubmit = async e => {
+      e.preventDefault();
+      const button = $('open-vault');
+      const message = $('unlock-error');
+      if (button.disabled || !active()) return;
+      if (fresh && $('secret').value !== $('repeat').value) {
+        message.textContent = 'The passphrases don’t match. Please try again.';
+        return;
+      }
+      button.disabled = true;
+      message.textContent = '';
+      const label = button.textContent;
+      button.textContent = fresh ? 'Creating…' : 'Unlocking…';
+      try {
+        const opened = await setup.unlock($('secret').value);
+        if (!active()) return;
+        $('unlock').reset();
+        const next = initial(new Date(), false);
+        next.breaths = [];
+        for (const item of opened.records) {
+          if (item.type === 'log') next.logs[item.day] = item;
+          if (item.type === 'note') next.notes.push(item);
+          if (item.type === 'breath') next.breaths.push(item);
+          if (item.type === 'settings') period = item.period;
+        }
+        next.notes.sort((a,b) => b.time - a.time);
+        state = next;
+        vault = {save:opened.save, remove:opened.remove, active};
+        const avatar = $('account');
+        avatar.textContent = profile.name ? Array.from(profile.name)[0].toLocaleUpperCase() : 'Account';
+        avatar.setAttribute('aria-label', 'Your account');
+        avatar.title = 'Your account';
+        avatar.classList.toggle('avatar', Boolean(profile.name));
+        nav.hidden = footer.hidden = avatar.hidden = false;
+        document.querySelector('.brand').disabled = false;
+        navigate('home');
+      } catch (error) {
+        if (!active()) return;
+        message.textContent = describe(error);
+        button.disabled = false;
+        button.textContent = label;
+      }
+    };
+  }
+
+  function accountDialog() {
+    modal('Your account', `<div class="who"><strong dir="auto">${esc(account.current.name || 'Google account')}</strong>
+      <p class="small">Signed in with Google</p></div>
+      <p>Signing out locks this tab. Your encrypted entries stay in Firebase.</p>
+      <button class="primary full" data-act="logout">Sign out</button>`);
+  }
+
+  function settings() {
+    modal('Privacy & storage', `<p>Stillday encrypts your saved entries on this device before sending them to Firebase. Google and Firebase handle your account details separately.</p>
+      <p>Refresh to load changes from another device. Your passphrase is required each time. We can’t recover it for you.</p>
+      <p>Anyone with access to this unlocked tab can see your entries. Sign out on shared devices.</p>
+      <p>Stillday is an unmonitored prototype. It cannot diagnose conditions or send alerts.</p>
+      <button class="primary full" data-act="logout">Sign out</button>`);
+  }
+
+  // Only update the visible record after an acknowledged transaction.
+  async function commit(write, done) {
+    const session = vault;
+    if (!session?.active() || saving) return;
+    if (!navigator.onLine) {
+      status.textContent = 'Offline. Reconnect before saving.';
+      status.classList.add('error');
+      if (dialog.open) {
+        if (!$('write-status')) dialog.insertAdjacentHTML('beforeend','<p id="write-status" role="alert" class="error"></p>');
+        $('write-status').textContent = status.textContent;
+      }
+      if ($('period')) $('period').value = String(period);
+      return;
+    }
+    saving = true;
+    const panel = dialog.open ? dialog : main;
+    const controls = [...panel.querySelectorAll('input,textarea,select,button')].filter(el => !el.disabled);
+    const previous = $('write-status');
+    if (previous) previous.remove();
+    const hint = document.createElement('p');
+    hint.id = 'write-status';
+    hint.setAttribute('role', 'status');
+    hint.textContent = 'Saving…';
+    if (dialog.open) dialog.append(hint);
+    controls.forEach(el => { el.disabled = true; });
+    status.classList.remove('error');
+    status.textContent = 'Saving…';
+    let result;
+    try {
+      result = await write(session);
+    } catch (err) {
+      if (!session.active()) return;
+      status.classList.add('error');
+      status.textContent = hint.textContent = 'Save unconfirmed. ' + describe(err);
+      hint.className = 'error';
+      if ($('period')) $('period').value = String(period);
+      return;
+    } finally {
+      if (session.active()) {
+        controls.forEach(el => { el.disabled = false; });
+        saving = false;
+      }
+    }
+    if (!session.active()) return;
+    hint.remove();
+    status.textContent = 'Encrypted and saved';
+    done(result);
+  }
+
+  dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+  window.addEventListener('beforeunload', event => {
+    if (saving) { event.preventDefault(); event.returnValue = true; }
+  });
+  window.addEventListener('pagehide', lock);
+  window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+
   function render() {
+    if (!vault?.active()) return;
     const keys = daysEnding(new Date(), period);
     const rows = keys.map(key => state.logs[key]);
     main.innerHTML = {home, insights, journal}[view](keys, rows);
@@ -452,9 +627,12 @@
       else el.removeAttribute('aria-current');
     });
     if ($('period')) $('period').onchange = e => {
-      period = +e.target.value;
-      render();
-      $('period').focus();
+      const next = +e.target.value;
+      commit(session => session.save({type:'settings', period:next, time:Date.now()}), () => {
+        period = next;
+        render();
+        $('period').focus();
+      });
     };
   }
 
@@ -471,29 +649,26 @@
     const button = event.target.closest('[data-act]');
     if (!button) return;
     const {act, id} = button.dataset;
+    if (act === 'close' && !saving) { dialog.close(); return; }
+    if (act === 'support' && !dialog.open) { support(); return; }
+    if (act === 'logout' && account.current) { signOut(); return; }
+    if (act === 'retry' && account.current) { showProfile(account.current); return; }
+    if (!vault?.active() || saving) return;
     switch (act) {
       case 'home': case 'insights': case 'journal': navigate(act); break;
       case 'check': checkForm(+id); break;
       case 'edit': editNote(+id); break;
       case 'new': editNote(); break;
-      case 'close': dialog.close(); break;
       case 'support': support(); break;
       case 'breathe': breathe(); break;
       case 'account': accountDialog(); break;
       case 'settings': settings(); break;
       case 'explain':
         modal('How this works', `<p>Only days with both sleep and anxiety ratings count. Shorter nights fall below your average sleep in the selected period. Longer nights include nights at or above that average.</p>
-          <p>Each group needs two nights. The app compares the two average anxiety ratings. Sample entries count until removed.</p>
+          <p>Each group needs two nights. The app compares the two average anxiety ratings.</p>
           <p>These figures cannot explain causes, predict symptoms or diagnose a condition.</p>`);
         break;
-      case 'remove': state = withoutSamples(state); dialog.close(); render(); flash('Sample data removed.'); break;
-      case 'restore': confirmAction('Replace everything with samples?', 'Restore demo', () => { state = initial(new Date()); }); break;
-      case 'clear': confirmAction('Clear this session?', 'Clear everything', () => { state = initial(new Date(), false); }); break;
     }
   });
-  render();
-  if (window.StilldayAccount?.enabled && location.protocol !== 'file:') {
-    $('account').hidden = false;
-    window.StilldayAccount.subscribe(showProfile);
-  }
+  start();
 })();

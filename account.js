@@ -2,30 +2,14 @@
   'use strict';
 
   const config = window.stilldayFirebaseConfig;
-  const enabled = Boolean(config?.apiKey && config?.authDomain && config?.projectId && config?.appId);
-  const resumeKey = 'stillday.resumeGoogleSession';
   let pending;
-  let signedIn = false;
   let profile = null;
   let notify = () => {};
 
-  // This flag only controls lazy loading. Firebase determines the signed-in user.
-  function shouldResume() {
-    try { return sessionStorage.getItem(resumeKey) === 'yes'; }
-    catch { return false; }
-  }
-
   function update(user) {
-    const wasSignedIn = signedIn;
-    signedIn = Boolean(user);
     const google = user?.providerData.find(provider => provider.providerId === 'google.com');
-    const name = google?.displayName?.trim() || user?.displayName?.trim() || '';
-    profile = user ? {name} : null;
-    try {
-      if (user) sessionStorage.setItem(resumeKey, 'yes');
-      else sessionStorage.removeItem(resumeKey);
-    } catch { /* A memory-only session can still work with restricted storage. */ }
-    if (signedIn || wasSignedIn) notify(profile);
+    profile = google ? {uid:user.uid, name:google.displayName?.trim() || user.displayName?.trim() || ''} : null;
+    notify(profile);
   }
 
   async function connect() {
@@ -43,6 +27,8 @@
     const provider = new sdk.GoogleAuthProvider();
     provider.setCustomParameters({prompt:'select_account'});
     return {
+      app,
+      active: uid => !!uid && auth.currentUser?.uid === uid,
       signIn: () => sdk.signInWithPopup(auth, provider),
       signOut: () => sdk.signOut(auth)
     };
@@ -61,29 +47,22 @@
   function message(error) {
     switch (error?.code) {
       case 'auth/popup-closed-by-user':
-      case 'auth/cancelled-popup-request': return 'Sign-in cancelled. You can try again or continue as a guest.';
+      case 'auth/cancelled-popup-request': return 'Sign-in cancelled. Try again when you’re ready.';
       case 'auth/popup-blocked': return 'Allow pop-ups for Stillday, then try again.';
       case 'auth/user-disabled': return 'This account is disabled. Try another Google account.';
       case 'auth/unauthorized-domain':
       case 'auth/operation-not-allowed':
-      case 'auth/invalid-api-key': return 'Google sign-in isn’t available on this site yet. You can continue as a guest.';
+      case 'auth/invalid-api-key': return 'Google sign-in isn’t available on this site yet.';
       case 'auth/network-request-failed': return 'Check your internet connection and try again.';
       case 'auth/web-storage-unsupported': return 'Allow browser storage to use Google sign-in.';
-      default: return 'Couldn’t connect to Google. Please try again or use guest mode.';
+      default: return 'Couldn’t connect to Google. Please try again.';
     }
   }
 
   window.StilldayAccount = Object.freeze({
-    enabled,
     get current() { return profile; },
     ready,
     message,
-    subscribe(listener) {
-      notify = listener;
-      if (enabled && shouldResume()) ready().catch(() => {
-        // Never present a cached name as a verified session if the SDK failed to load.
-        document.getElementById('account').title = 'Reconnect to Google to restore your session';
-      });
-    }
+    subscribe(listener) { notify = listener; }
   });
 })();

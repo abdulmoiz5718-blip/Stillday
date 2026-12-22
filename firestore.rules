@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /vaults/{uid} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      function sealed(d) {
+        return d.v == 1 && d.iv is bytes && d.iv.size() == 12
+          && d.box is bytes && d.box.size() >= 17 && d.box.size() <= 65536;
+      }
+      allow get: if owner();
+      allow create: if owner() && sealed(request.resource.data)
+        && request.resource.data.keys().hasOnly(['v', 'iv', 'box', 'salt'])
+        && request.resource.data.box.size() == 48
+        && request.resource.data.salt is bytes && request.resource.data.salt.size() == 16;
+      match /items/{id} {
+        allow read, delete: if owner();
+        allow create, update: if owner() && id.matches('^[a-f0-9]{64}$')
+          && exists(/databases/$(database)/documents/vaults/$(uid))
+          && sealed(request.resource.data)
+          && request.resource.data.keys().hasOnly(['v', 'iv', 'box']);
+      }
+    }
+  }
+}

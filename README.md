@@ -1,17 +1,17 @@
 # Stillday
 
-**A daily mood check-in and reflection journal for teens.** Stillday is a browser prototype for exploring how mood, anxiety and sleep change together. Open `index.html` to try it. Guest mode requires no setup. On the hosted version you can optionally sign in with Google.
+[Open Stillday](https://abdulmoiz5718-blip.github.io/Stillday/) to check in, keep a journal, compare sleep and anxiety ratings, and take guided breathing breaks.
 
 ![Illustration of the Stillday sunrise over a hillside cabin](hills.svg)
 
-> **Demo only.** Use fictional entries. The demo starts with 13 fictional check-ins and two sample notes. Entries live in the open page and disappear on reload. Nobody monitors this app or receives alerts.
+## Getting started
 
-## Try it in one minute
+1. Select **Continue with Google**. The tracker requires an account. **Get support** remains available on the sign-in screen.
+2. Create a separate passphrase of at least 15 characters. Save it securely. Losing it means losing access to your encrypted records.
+3. Select a mood on **Home** to record today's check-in. **Insights** shows your history and the selected period. Use **Journal** to add, edit or delete entries.
+4. Wait for save confirmation before leaving. Use the account button to sign out. To see changes from another device, refresh and unlock with the same passphrase.
 
-1. Choose a face on **Home**. Set an anxiety rating and optionally record sleep, topics and interest in everyday activities.
-2. Open **Insights** and switch between 7 and 14 days. Choose a chart point or use the daily ratings selector to see the values.
-3. Open **Journal** and add, edit or delete a fictional note. Try the guided breathing exercise on Home.
-4. Select **Sample data** and then **Remove sample data**. Your own entries stay in this session. **Clear all session data** starts a blank session. Refreshing restores the original demo.
+This unmonitored prototype is for evaluation with fictional entries. See [Privacy and storage](PRIVACY.md).
 
 ## How the comparison works
 
@@ -24,22 +24,27 @@ For the selected period, the app pairs each anxiety rating with the previous nig
 | Below the 6-hour mean | 5 h, 5 h | 4, 5 | 4.5 / 5 |
 | At or above the mean | 6 h, 8 h | 3, 1 | 2.0 / 5 |
 
-This comparison describes the entries, including any remaining sample data. It cannot show that sleep caused a change in anxiety. The app does not use AI, infer depression, calculate clinical risk or read the journal for signals.
+This comparison describes your saved entries. It cannot show that sleep caused a change in anxiety. The app does not use AI, infer depression, calculate clinical risk or read the journal for signals.
 
-## Google accounts
+## Firebase setup
 
-The first successful Google sign-in creates a user in Firebase Authentication. Returning users sign in with the same Google account. The greeting uses Google's display name. Only authentication uses Firebase. Check-ins and journal entries remain temporary, including for signed-in users.
-
-To configure a new deployment:
+Use a separate Firebase project and test account for development. Never enter personal records in tests.
 
 1. In the [Firebase console](https://console.firebase.google.com/), register a web app and enable **Authentication → Sign-in method → Google**.
 2. Under **Authentication → Settings → Authorized domains**, add the hosting domain without a path. For this repository it is `abdulmoiz5718-blip.github.io`. For local development, explicitly add the local hostname you use.
 3. Set `window.stilldayFirebaseConfig` in `firebase-config.js` to the public web configuration object with `apiKey`, `authDomain`, `projectId` and `appId`. Never publish an OAuth client secret, admin key or service account file.
-4. Serve via HTTPS or localhost. Opening the page directly from disk or leaving the configuration empty keeps it in guest mode.
+4. Create the default Standard Firestore database in production mode. Review and publish [firestore.rules](firestore.rules) under **Firestore → Rules**. A GitHub Pages deployment does not deploy these rules. Do not overwrite unrelated rules in a shared project.
+5. Test unauthenticated, wrong-account and same-account access before using the app. Serve it over HTTPS or localhost.
+
+## Storage design
+
+Each account has an immutable header at `vaults/{uid}` and encrypted documents under `items/{id}`. Web Crypto derives a wrapping key with PBKDF2-SHA-256, 600,000 iterations and a fresh 16-byte salt. AES-256-GCM protects the random 32-byte seed and records. HKDF separates the encryption and document naming keys. Each encryption uses a new random 12-byte IV and authenticates the version and document path. Check-in and preference identifiers use HMAC-SHA-256. Other record identifiers are random.
+
+The app reads all records on unlock, one document per item. Consider pagination before scaling. Transactions check the previous IV to reject stale edits. Rules enforce owner and field constraints. They cannot prove how a custom client produced its bytes. See [vault.js](vault.js) and [account.js](account.js).
 
 ## Development
 
-Use a current browser with native HTML dialog support. The app uses plain HTML, CSS, JavaScript and local SVGs. Double-click `index.html` or serve the repository root locally with Python 3.
+Serve the repository root using Python 3.
 
 ```sh
 python -m http.server 8000 --bind 127.0.0.1
@@ -55,17 +60,7 @@ With Node.js 22 or newer and npm installed, run the following from the repositor
 npm test
 ```
 
-The test command checks the UI script's syntax and runs the model tests. Run the command from the repository root.
-
-| Path | Responsibility |
-| --- | --- |
-| `index.html` | Entry point, navigation and modal container |
-| `app.js` | Screens, events, chart rendering and breathing timer |
-| `model.js` | Sample state, input validation, date handling and calculations |
-| `styles.css` | Responsive layouts and reduced motion |
-| `root-level SVG files` | Original local SVG illustrations |
-| `model.test.js` | Dependency-free tests using Node's built-in test runner |
-| `package.json` | Test command |
+The tests cover model behavior, syntax and the encrypted record lifecycle using Web Crypto with an in-memory transport. Test signed-in operations separately against Firebase before inviting users.
 
 ## Publish on GitHub
 
@@ -83,10 +78,6 @@ git push -u origin main
 Review the staged files before committing. Keep real journal entries, screenshots with personal data and credentials out of the repository.
 
 To publish the demo, open **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/(root)**, and save. All required app files currently sit at the repository root, matching the references in `index.html`. The `.nojekyll` file lets Pages serve the static files directly. Use the URL GitHub displays after deployment. See [GitHub Pages publishing sources](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
-
-## Safety and privacy
-
-This is a prototype for demonstrating an interface. It has no wellness data backend, wearable integration, clinical questionnaire, automatic crisis detection or emergency response. Treat the hosted site and repository as public. See [Privacy and safety](PRIVACY.md) before demonstrating it to others.
 
 ## Contributing and licensing
 

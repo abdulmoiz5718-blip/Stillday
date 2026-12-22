@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   daysEnding, initial, checkin, withoutSamples, average, compareSleep, escape
-} = require('../src/model.js');
+} = require('./model.js');
 
 const end = new Date(2026, 0, 2, 8);
 

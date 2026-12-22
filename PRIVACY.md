@@ -1,26 +1,28 @@
-# Privacy and safety
+# Stillday privacy and storage
 
-Use fictional data. Stillday is a demonstration and has no clinical validation.
+Stillday is an unmonitored wellness prototype. It does not diagnose conditions, detect emergencies or send alerts. Use fictional entries for testing. Support information is available without signing in.
 
-## What happens to an entry
+## What is stored
 
-- The page stores ratings, sleep duration, topics, interest and journal text in JavaScript memory. The demo includes fictional records in the source.
-- The app does not intentionally persist personal entries to local storage, cookies, a database or a backend. Reloading creates fresh demo data. Removing samples preserves entries you wrote or edited.
-- No code in this version reads device sensors, contacts, messages, location or health accounts. It sends no check-in or journal data to a model or analytics service.
-- A web host can receive normal requests for the page and its assets. Other people with access to your device, browser features or extensions may see what you enter. An open tab has no passcode or privacy lock.
+Google sign-in is required to use the tracker. Firebase Authentication handles the account identifier and Google profile information including name and email. Stillday uses the display name in the greeting. The site host, Google and Firebase may receive connection information such as an IP address.
 
-## Optional Google sign-in
+The app encrypts these records in the browser before writing them to Cloud Firestore in Mumbai, India.
 
-Guest use needs no account. When you open sign-in or return to an authenticated tab, the app loads Firebase Authentication from Google. Google and Firebase can receive ordinary connection details. If you proceed, Firebase creates or retrieves an account with your Google identifier and basic profile information, including your name and email. Stillday displays your Google name. It does not send journal entries, mood history or sleep records to Firebase.
+- Daily mood, anxiety, optional sleep, topics, interest and date
+- Journal titles, text and dates
+- Completed one-minute breathing sessions
+- The chart period preference
 
-Firebase keeps the account after sign-out. The web app uses tab session storage for authentication, with a memory-only fallback. Signing out clears the session's entries and returns to guest mode. Signing out of Stillday does not sign you out of Google. Closing a tab or refreshing does not delete the Firebase account. Use a dedicated web origin for a production deployment because other pages on the same origin can access browser storage.
+Charts and insights are computed locally. The app does not upload unfinished journal drafts. The old session-only version had no persistent records to migrate. No sample entries are imported.
 
-## Support prompts
+## What encryption covers
 
-A low mood rating (1 or 2), a high anxiety rating (4 or 5), or reduced interest opens optional support choices after a check-in. These interface rules have no clinical meaning. The absence of a prompt does not indicate that someone is safe. The journal is never analysed.
+A separate Stillday passphrase protects a random account key. The application never sends the passphrase or unwrapped key to Firestore. Google account details are handled separately from this encryption. Firebase can see metadata including account IDs, opaque document IDs, record counts, sizes and write times. Firestore rules limit client access to the corresponding Google user. Project administrators can access stored ciphertext and account data.
 
-The Get support button displays suggestions for contacting a trusted adult or professional. The app cannot send a message, call emergency services or reach a caregiver. If someone may be in immediate danger, contact local emergency services and a trusted adult now.
+Keys and unlocked entries remain in memory while the app is open. Authentication uses browser session storage where available. Signing out locks this tab and leaves saved entries in Firestore. Sign out on every device you use. Refreshing also requires the passphrase again. Save it somewhere safe. Losing it means losing access to the contents, even if you still have your Google account.
 
-## Before any real-world use with minors
+Anyone with access to the unlocked page, malicious scripts or browser extensions could see the contents. Use a trusted device and browser. Other apps hosted on the same origin can share browser storage. Use a dedicated origin before wider rollout. This prototype has not had an independent security review.
 
-Involve qualified youth mental health professionals and young people in design review. Review consent, safeguarding, accessibility, data retention and local requirements before collecting real information. Define who responds to safety concerns and how. Evaluate any future predictive model independently before making performance claims.
+## Retention and control
+
+A connection is required to save. Reload and unlock to retrieve changes from other devices. Updating a check-in replaces that day's record. Editing a journal entry replaces its contents. Delete an entry through **Journal → Edit → Delete entry**. Other records persist until removed from Firestore. There is no automatic expiry or built-in full account deletion. Removing a Google sign-in alone does not remove Firestore documents. No paid scheduled backups have been configured.

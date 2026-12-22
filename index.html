@@ -8,17 +8,18 @@
   <meta name="referrer" content="no-referrer">
   <title>Stillday · Your daily check-in</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
   <script defer src="model.js"></script>
   <script defer src="firebase-config.js"></script>
-  <script defer src="account.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="account.js?v=2"></script>
+  <script defer src="vault.js?v=2"></script>
+  <script defer src="app.js?v=2"></script>
 </head>
 <body>
   <header>
     <div class="bar">
       <button class="brand" data-act="home"><img width="37" height="37" src="mark.svg" alt="">stillday</button>
-      <nav aria-label="Main">
+      <nav hidden aria-label="Main">
         <button data-act="home">Home</button>
         <button data-act="insights">Insights</button>
         <button data-act="journal">Journal</button>
@@ -30,7 +31,7 @@
     </div>
   </header>
   <main id="app" tabindex="-1"><noscript>Turn on JavaScript to run this prototype.</noscript></main>
-  <footer>Session only · Refreshing clears your entries. <button data-act="settings">Privacy &amp; demo settings</button></footer>
+  <footer hidden><span id="sync" role="status">Encrypted in your browser</span><button data-act="settings">Privacy &amp; storage</button></footer>
   <dialog aria-labelledby="heading" id="dialog"></dialog>
   <div id="notice" role="status"></div>
 </body>

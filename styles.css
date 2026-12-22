@@ -283,7 +283,7 @@ input[type=range] { padding: 0; }
   *,*::after,*::before,dialog::backdrop { transition: none !important; animation: none !important; }
 }
 
-/* Optional Google account */
+/* Google account */
 .account-actions { display: flex; align-items: center; gap: .55rem; }
 #account { border-radius: 99px; white-space: nowrap; }
 #account.avatar { width: 42px; height: 42px; padding: 0; font-size: 1rem; }
@@ -315,4 +315,36 @@ input[type=range] { padding: 0; }
   .account-actions { gap: .3rem; }
   #account { padding-inline: .75rem; }
   .bar:has(#account:not([hidden])) .brand { font-size: 1.35rem; gap: .35rem; }
+}
+
+[hidden] { display: none !important; }
+.gate {
+  max-width: 31rem;
+  margin: clamp(1.5rem, 8vh, 7rem) auto 2rem;
+  border-radius: 26px;
+  background: white;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  box-shadow: 0 15px 52px #1235230d;
+}
+.gate::before {
+  content: "";
+  display: block;
+  height: clamp(7.5rem, 21vh, 12.5rem);
+  background: #e5f1eb url(hills.svg) no-repeat center bottom / cover;
+}
+.gate-content { padding: clamp(1.25rem, 5vw, 2rem); }
+.gate h1 { margin: .25rem 0 .6rem; }
+.gate .google-login { margin: 1.5rem 0 1rem; height: 48px; }
+.gate .small { line-height: 1.6; }
+.gate .eyebrow { overflow-wrap: anywhere; }
+.gate:has(form) { margin-top: 0; }
+.gate:has(form)::before { height: 6rem; }
+.error { color: #9b372e; font-weight: 550; font-size: .9rem; }
+button:disabled { cursor: wait; }
+#sync { overflow-wrap: anywhere; }
+body:has(.gate) .brand { cursor: default; }
+@media(max-width: 640px) {
+  .gate { margin-top: 1rem; }
+  .gate::before { height: 9rem; }
 }
